@@ -633,3 +633,111 @@ export function buildTargetInstance(def) {
   });
   return mesh;
 }
+
+export function buildVrEnvironment() {
+  const group = new THREE.Group();
+
+  // Gradient twilight-to-midnight sky dome (only added in VR mode, never in AR passthrough).
+  const domeGeo = new THREE.SphereGeometry(42, 32, 20);
+  const pos = domeGeo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const topColor = new THREE.Color(0x050914);
+  const midColor = new THREE.Color(0x0e1d36);
+  const horizonColor = new THREE.Color(0x283652);
+  const groundColor = new THREE.Color(0x0b1018);
+  const tmpColor = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i += 1) {
+    const ny = pos.getY(i) / 42;
+    if (ny >= 0) {
+      if (ny < 0.28) tmpColor.copy(horizonColor).lerp(midColor, ny / 0.28);
+      else tmpColor.copy(midColor).lerp(topColor, (ny - 0.28) / 0.72);
+    } else {
+      tmpColor.copy(horizonColor).lerp(groundColor, Math.min(1, -ny * 3));
+    }
+    colors[i * 3] = tmpColor.r;
+    colors[i * 3 + 1] = tmpColor.g;
+    colors[i * 3 + 2] = tmpColor.b;
+  }
+  domeGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  const dome = new THREE.Mesh(
+    domeGeo,
+    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false }),
+  );
+  group.add(dome);
+
+  // Starfield scattered across the upper hemisphere.
+  const starCount = 460;
+  const starPositions = new Float32Array(starCount * 3);
+  const starColors = new Float32Array(starCount * 3);
+  const starPalette = [
+    new THREE.Color(0xffffff),
+    new THREE.Color(0xbfe3ff),
+    new THREE.Color(0xffe7b8),
+    new THREE.Color(0x98f5ff),
+  ];
+  for (let i = 0; i < starCount; i += 1) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(0.05 + Math.random() * 0.95);
+    const r = 34 + Math.random() * 5;
+    starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    starPositions[i * 3 + 1] = r * Math.cos(phi);
+    starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    const c = starPalette[i % starPalette.length];
+    const bright = 0.55 + Math.random() * 0.45;
+    starColors[i * 3] = c.r * bright;
+    starColors[i * 3 + 1] = c.g * bright;
+    starColors[i * 3 + 2] = c.b * bright;
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+  starGeo.setAttribute("color", new THREE.BufferAttribute(starColors, 3));
+  const stars = new THREE.Points(
+    starGeo,
+    new THREE.PointsMaterial({ size: 0.22, vertexColors: true, transparent: true, opacity: 0.9 }),
+  );
+  group.add(stars);
+
+  // Distant ringed planet landmark in the upper sky for 360° orientation.
+  const planetGroup = new THREE.Group();
+  planetGroup.position.set(-14, 15, -24);
+  const planet = new THREE.Mesh(
+    new THREE.SphereGeometry(2.6, 20, 16),
+    new THREE.MeshBasicMaterial({ color: 0x5c7eb8 }),
+  );
+  const planetRing = new THREE.Mesh(
+    new THREE.RingGeometry(3.4, 4.7, 36),
+    new THREE.MeshBasicMaterial({ color: 0xc2d8ff, transparent: true, opacity: 0.48, side: THREE.DoubleSide }),
+  );
+  planetRing.rotation.set(Math.PI * 0.42, 0.35, 0.2);
+  planetGroup.add(planet, planetRing);
+  group.add(planetGroup);
+
+  // Elevated octagonal gunnery deck beneath the turret seat.
+  const deckMat = mat(0x1e262c, { roughness: 0.72, metalness: 0.45 });
+  const rimMat = mat(0x3a4a54, { roughness: 0.45, metalness: 0.65 });
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.7, 0.16, 8), deckMat);
+  deck.position.y = -0.08;
+  group.add(deck);
+
+  const deckRim = new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.045, 8, 8), rimMat);
+  deckRim.rotation.x = Math.PI / 2;
+  deckRim.rotation.z = Math.PI / 8;
+  deckRim.position.y = 0.01;
+  group.add(deckRim);
+
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0x4dfcff });
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), beaconMat);
+    beacon.position.set(Math.cos(a) * 2.4, 0.06, Math.sin(a) * 2.4);
+    group.add(beacon);
+  }
+
+  // Subtle distant horizon grid far below the sky deck.
+  const lowerGrid = new THREE.GridHelper(36, 24, 0x26445a, 0x162838);
+  lowerGrid.position.y = -2.6;
+  group.add(lowerGrid);
+
+  return group;
+}

@@ -12,6 +12,7 @@ import {
   directionFromAngles,
   formatClock,
   loadScoreTables,
+  normalizeSessionMode,
   pointsForKill,
   radarBlipOffset,
   raySphereDistance,
@@ -22,11 +23,14 @@ import {
   stepAngle,
   streakMultiplier,
   wrapAngle,
+  xrSessionInit,
+  xrSessionType,
 } from "./logic.js";
 import {
   WEAPON_STYLES,
   buildTargetInstance,
   buildTurretRig,
+  buildVrEnvironment,
   setTurretWeaponTheme,
   targetsForFleet,
 } from "./models.js";
@@ -127,6 +131,7 @@ const tmp = {
   planePoint: new THREE.Vector3(),
 };
 
+let sessionMode = "ar";
 let fleetId = "mixed";
 let aimMode = "controllers";
 let weaponId = "plasma";
@@ -135,6 +140,9 @@ let roundSeconds = 60;
 let lasersOn = true;
 let soundOn = true;
 let scanOn = true;
+
+const xrSupported = { ar: null, vr: null };
+let vrEnvironmentGroup = null;
 
 let running = false;
 let practicing = false;
@@ -194,22 +202,31 @@ window.addEventListener("resize", () => {
 
 form.addEventListener("submit", (event) => event.preventDefault());
 
+const sessionModeSelect = form.querySelector("#session-mode");
+sessionModeSelect?.addEventListener("change", () => {
+  sessionMode = normalizeSessionMode(sessionModeSelect.value);
+  syncLaunchButton();
+});
+
+probeXrSupport();
+
 enter.addEventListener("click", () => {
   if (running) return;
   applyForm();
   startAudio();
 
   // requestSession must run inside the click handler before any await.
-  const sessionPromise = navigator.xr.requestSession("immersive-ar", {
-    requiredFeatures: ["local-floor"],
-    optionalFeatures: ["plane-detection", "dom-overlay"],
-    domOverlay: { root: overlay },
-  });
+  const mode = normalizeSessionMode(sessionMode);
+  const sessionPromise = navigator.xr.requestSession(
+    xrSessionType(mode),
+    xrSessionInit(mode, overlay),
+  );
 
   sessionPromise
     .then((session) => renderer.xr.setSession(session))
     .catch((error) => {
-      note.textContent = error?.message || "Could not start immersive AR.";
+      const label = mode === "vr" ? "immersive VR" : "immersive AR";
+      note.textContent = error?.message || `Could not start ${label}.`;
     });
 });
 
@@ -276,6 +293,15 @@ renderer.xr.addEventListener("sessionstart", () => {
 
   setup.hidden = true;
   overlay.style.display = "block";
+  removePracticeRoom();
+  removeVrEnvironment();
+  if (sessionMode === "vr") {
+    renderer.setClearColor(0x050914, 1);
+    addVrEnvironment();
+  } else {
+    // Pure transparent passthrough so your real room shows straight through the turret.
+    renderer.setClearColor(0x000000, 0);
+  }
   hintEl.textContent = "Triggers fire · A/X recentre · B/Y exit";
   beginSession();
   clock.last = performance.now();
@@ -311,7 +337,7 @@ renderer.setAnimationLoop((time, frame) => {
   if (running) {
     if (frame && !practicing) {
       exitFromControllers(frame);
-      syncRoomPlanes(frame);
+      if (sessionMode === "ar") syncRoomPlanes(frame);
       updateXrInputs(frame, dt);
     } else if (practicing) {
       updatePracticeInputs(dt);
@@ -334,6 +360,8 @@ function currentWeapon() {
 }
 
 function applyForm() {
+  sessionMode = normalizeSessionMode(form.querySelector("#session-mode")?.value);
+
   const fleetVal = form.querySelector("#fleet").value;
   fleetId = FLEET_META.some((f) => f.id === fleetVal) ? fleetVal : "mixed";
 
@@ -354,10 +382,16 @@ function applyForm() {
   scanOn = form.querySelector("#scan").checked;
 
   setTurretWeaponTheme(turret, currentWeapon());
+  syncLaunchButton();
 }
 
 function applyQuery() {
   const params = new URLSearchParams(location.search);
+  const modeParam = params.get("mode");
+  if (modeParam && sessionModeSelect && (modeParam === "ar" || modeParam === "vr")) {
+    sessionModeSelect.value = modeParam;
+    sessionMode = modeParam;
+  }
   for (const field of ["fleet", "aim", "weapon", "pace", "round"]) {
     const value = params.get(field);
     const select = form.querySelector(`#${field}`);
@@ -366,6 +400,47 @@ function applyQuery() {
   }
   if (params.get("lasers") === "0") form.querySelector("#lasers").checked = false;
   if (params.get("sound") === "0") form.querySelector("#sound").checked = false;
+  syncLaunchButton();
+}
+
+function probeXrSupport() {
+  if (!navigator.xr) {
+    xrSupported.ar = false;
+    xrSupported.vr = false;
+    syncLaunchButton();
+    return;
+  }
+  for (const mode of ["ar", "vr"]) {
+    const support = navigator.xr.isSessionSupported(xrSessionType(mode)).catch(() => false);
+    const timeout = new Promise((resolve) => setTimeout(() => resolve("timeout"), 1000));
+    Promise.race([support, timeout]).then((result) => {
+      if (result === true || result === false) {
+        xrSupported[mode] = result;
+        syncLaunchButton();
+      }
+    });
+  }
+}
+
+function syncLaunchButton() {
+  const mode = normalizeSessionMode(sessionModeSelect?.value || sessionMode);
+  const label = mode === "vr" ? "VR" : "AR";
+  const supported = xrSupported[mode];
+  if (supported === false) {
+    enter.disabled = true;
+    enter.textContent = `${label} not available`;
+    practiceButton.hidden = false;
+    if (!running && !score) {
+      note.textContent =
+        mode === "vr"
+          ? "This browser cannot start immersive VR. Use Practice on this screen to preview the starlit VR deck, or open the page in the Quest 3 browser."
+          : "This browser cannot start immersive AR passthrough. Use Practice on this screen to test the turret with a mouse, or open the page in the Quest 3 browser.";
+    }
+  } else {
+    enter.disabled = false;
+    enter.textContent = mode === "vr" ? "Enter VR" : "Enter AR";
+    if (xrSupported.ar === false || xrSupported.vr === false) practiceButton.hidden = false;
+  }
 }
 
 function startPractice() {
@@ -381,10 +456,17 @@ function startPractice() {
   overlay.style.display = "block";
   document.body.classList.add("stage");
   renderer.domElement.classList.add("practice-view");
-  renderer.setClearColor(0x0d1215, 1);
-  hintEl.textContent = "Mouse/keys aim · Click/Space fires · Esc exits";
-
-  addPracticeRoom();
+  removePracticeRoom();
+  removeVrEnvironment();
+  if (sessionMode === "vr") {
+    renderer.setClearColor(0x050914, 1);
+    addVrEnvironment();
+    hintEl.textContent = "VR · Mouse/keys aim · Click/Space fires · Esc";
+  } else {
+    renderer.setClearColor(0x0d1215, 1);
+    addPracticeRoom();
+    hintEl.textContent = "AR · Mouse/keys aim · Click/Space fires · Esc";
+  }
   seatAnchor.set(0, 1.35, 0);
   seatAnchored = true;
   roomBounds = computeRoomBounds(seatAnchor);
@@ -458,6 +540,7 @@ function leaveToSetup() {
   activeSelectHands.clear();
   clearDynamicObjects();
   removePracticeRoom();
+  removeVrEnvironment();
 
   turret.root.visible = false;
   turret.reticle.group.visible = false;
@@ -477,7 +560,8 @@ function resultNote() {
   if (storageFailed) return `${label} score ${score} could not be saved in this browser.`;
   if (highlightAt) return `${label} score ${score} (${kills} downed) made the high score table.`;
   if (score > 0) return `Round complete: ${score} points, ${kills} targets downed.`;
-  return "Session ended. Enter AR to climb back into the turret.";
+  const buttonLabel = sessionMode === "vr" ? "Enter VR" : "Enter AR";
+  return `Session ended. ${buttonLabel} to climb back into the turret.`;
 }
 
 function commitScore() {
@@ -723,6 +807,7 @@ function syncRoomPlanes(frame) {
 function stepGame(dt, nowSec) {
   // Place turret rig at seated anchor.
   turret.root.position.copy(seatAnchor);
+  if (vrEnvironmentGroup) vrEnvironmentGroup.position.set(seatAnchor.x, 0, seatAnchor.z);
   turret.yawGroup.rotation.y = turretYaw;
   turret.pitchGroup.rotation.x = turretPitch;
 
@@ -1784,6 +1869,19 @@ function removePracticeRoom() {
   scene.remove(practiceRoomGroup);
   disposeObject3D(practiceRoomGroup);
   practiceRoomGroup = null;
+}
+
+function addVrEnvironment() {
+  removeVrEnvironment();
+  vrEnvironmentGroup = buildVrEnvironment();
+  scene.add(vrEnvironmentGroup);
+}
+
+function removeVrEnvironment() {
+  if (!vrEnvironmentGroup) return;
+  scene.remove(vrEnvironmentGroup);
+  disposeObject3D(vrEnvironmentGroup);
+  vrEnvironmentGroup = null;
 }
 
 // ---------------------------------------------------------------------------

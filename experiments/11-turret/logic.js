@@ -3,6 +3,30 @@ export const STREAK_WINDOW = 3.2;
 export const MAX_MULTIPLIER = 5;
 export const TOP_N = 8;
 export const FLEETS = ["mixed", "scifi", "aviation"];
+export const SESSION_MODES = ["ar", "vr"];
+
+export function normalizeSessionMode(mode) {
+  return mode === "vr" ? "vr" : "ar";
+}
+
+export function xrSessionType(mode) {
+  return normalizeSessionMode(mode) === "vr" ? "immersive-vr" : "immersive-ar";
+}
+
+export function xrSessionInit(mode, overlayRoot = null) {
+  if (normalizeSessionMode(mode) === "vr") {
+    return {
+      requiredFeatures: ["local-floor"],
+      optionalFeatures: ["bounded-floor"],
+    };
+  }
+  const init = {
+    requiredFeatures: ["local-floor"],
+    optionalFeatures: ["plane-detection", "dom-overlay"],
+  };
+  if (overlayRoot) init.domOverlay = { root: overlayRoot };
+  return init;
+}
 
 export const MIN_PITCH = -0.65;
 export const MAX_PITCH = 1.15;

@@ -106,15 +106,27 @@
       <p class="kicker"><a href="../../">Experiments</a> · 11</p>
       <h1>Turret</h1>
       <p class="lede">
-        Quest 3 passthrough. You sit inside an open-frame gun turret with twin
-        cannons extending out in front of you into the room. Little UFOs,
-        biplanes, jets, rockets, drones, helicopters, and airships sweep around
-        your room. Aim the turret, fire both barrels, and shoot them down for
+        Quest 3 augmented reality passthrough by default — your real room stays
+        clearly visible all around you while you sit inside an open-frame gun
+        turret with twin cannons extending forward into the room (with an
+        optional VR starlit sky deck in the settings). Little UFOs, biplanes,
+        jets, rockets, drones, helicopters, and airships sweep around your
+        space. Aim the turret, fire both barrels, and shoot them down for
         points — quick consecutive hits build your streak multiplier, and a
         built-in cockpit radar tracks targets flying behind you.
       </p>
       <form id="settings">
         <div class="option-list">
+          <div class="option">
+            <label class="option-copy" for="session-mode">
+              Mode
+              <small>AR passthrough keeps your real room visible around the turret. VR swaps in a starlit sky deck.</small>
+            </label>
+            <select id="session-mode" name="session-mode">
+              <option value="ar" selected>AR passthrough (your room)</option>
+              <option value="vr">VR (starlit sky deck)</option>
+            </select>
+          </div>
           <div class="option">
             <label class="option-copy" for="fleet">
               Targets
@@ -188,7 +200,7 @@
           <div class="option">
             <label class="option-copy" for="scan">
               Room scan
-              <small>Keep flyers inside your scanned walls and spark missed shots on surfaces.</small>
+              <small>AR mode only — keep flyers inside your scanned walls and spark missed shots on surfaces.</small>
             </label>
             <input id="scan" name="scan" type="checkbox" checked />
           </div>
@@ -203,8 +215,8 @@
         <h2 class="controls-title">Controls</h2>
         <ul class="controls">
           <li class="control">
-            <b>Enter AR</b>
-            <span>Starts the passthrough session from this page with the settings above.</span>
+            <b>Enter AR / Enter VR</b>
+            <span>Starts the Quest 3 session from this page using the selected mode — transparent AR passthrough over your room by default, or VR if chosen above.</span>
           </li>
           <li class="control">
             <b>Aim</b>
@@ -250,29 +262,6 @@
       <p id="hint">Triggers fire · A/X recentre · B/Y exit</p>
       <button id="exit" class="launch enter" type="button">Exit</button>
     </div>
-    <script>
-      const note = document.querySelector("#note");
-      const enter = document.querySelector("#enter");
-      const practice = document.querySelector("#practice");
-
-      function unavailable() {
-        note.textContent =
-          "This browser cannot start immersive AR. Use Practice on this screen to test the turret with a mouse, or open the page in the Quest 3 browser.";
-        enter.disabled = true;
-        enter.textContent = "AR not available";
-        practice.hidden = false;
-      }
-
-      if (!navigator.xr) {
-        unavailable();
-      } else {
-        const support = navigator.xr.isSessionSupported("immersive-ar").catch(() => false);
-        const timeout = new Promise((resolve) => setTimeout(() => resolve("timeout"), 1000));
-        Promise.race([support, timeout]).then((result) => {
-          if (result === false) unavailable();
-        });
-      }
-    </script>
     <script type="module" src="./main.js"></script>
     <script src="../../dev-reload.js"></script>
   </body>

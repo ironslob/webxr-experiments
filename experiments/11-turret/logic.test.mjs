@@ -13,6 +13,7 @@ import {
   insertScore,
   loadScoreTables,
   normalizeScoreTables,
+  normalizeSessionMode,
   pointsForKill,
   radarBlipOffset,
   raySphereDistance,
@@ -22,6 +23,8 @@ import {
   shortestAngleDelta,
   stepAngle,
   streakMultiplier,
+  xrSessionInit,
+  xrSessionType,
 } from "./logic.js";
 
 // Angle round-trips: -Z is yaw 0, pitch 0.
@@ -181,6 +184,22 @@ import {
   assert.equal(clean.mixed.length, 1);
   assert.equal(clean.scifi.length, 0);
   assert.equal("unknown" in clean, false);
+}
+
+// Session mode defaults to AR passthrough and cleanly switches to VR.
+{
+  assert.equal(normalizeSessionMode("ar"), "ar");
+  assert.equal(normalizeSessionMode("vr"), "vr");
+  assert.equal(normalizeSessionMode("anything"), "ar");
+  assert.equal(xrSessionType("ar"), "immersive-ar");
+  assert.equal(xrSessionType("vr"), "immersive-vr");
+  const arInit = xrSessionInit("ar", { id: "overlay" });
+  assert.deepEqual(arInit.requiredFeatures, ["local-floor"]);
+  assert.ok(arInit.optionalFeatures.includes("plane-detection"));
+  assert.ok(arInit.domOverlay);
+  const vrInit = xrSessionInit("vr", { id: "overlay" });
+  assert.deepEqual(vrInit.requiredFeatures, ["local-floor"]);
+  assert.equal("domOverlay" in vrInit, false);
 }
 
 console.log("turret logic ok");
