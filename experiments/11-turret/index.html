@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Turret — WebXR Experiments</title>
+    <link rel="stylesheet" href="../../styles.css" />
+    <style>
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .launch.practice {
+        background: transparent;
+        color: var(--accent);
+        border: 1px solid var(--accent);
+      }
+
+      .score-modes {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+        margin: 0 0 28px;
+      }
+
+      .score-mode h3 {
+        margin: 0 0 8px;
+        font-family: "Iowan Old Style", Palatino, Georgia, serif;
+        font-size: 22px;
+        font-weight: 500;
+      }
+
+      .score-empty {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .score-mode table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .score-mode th {
+        text-align: left;
+        font-family: ui-monospace, "SF Mono", Menlo, monospace;
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        padding: 0 8px 6px 0;
+      }
+
+      .score-mode td {
+        border-top: 1px solid var(--line);
+        padding: 7px 8px 7px 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .score-mode td.pts {
+        color: var(--ink);
+      }
+
+      .score-mode tr.fresh td {
+        color: var(--accent);
+      }
+
+      canvas.xr-view.practice-view {
+        pointer-events: auto;
+        cursor: crosshair;
+      }
+
+      #exit {
+        pointer-events: auto;
+        left: 18px;
+        top: 16px;
+        bottom: auto;
+        transform: none;
+        padding: 8px 16px;
+        font-size: 14px;
+      }
+
+      @media (max-width: 800px) {
+        .score-modes {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main class="site" id="setup">
+      <p class="kicker"><a href="../../">Experiments</a> · 11</p>
+      <h1>Turret</h1>
+      <p class="lede">
+        Quest 3 passthrough. You sit inside an open-frame gun turret with twin
+        cannons extending out in front of you into the room. Little UFOs,
+        biplanes, jets, rockets, drones, helicopters, and airships sweep around
+        your room. Aim the turret, fire both barrels, and shoot them down for
+        points — quick consecutive hits build your streak multiplier, and a
+        built-in cockpit radar tracks targets flying behind you.
+      </p>
+      <form id="settings">
+        <div class="option-list">
+          <div class="option">
+            <label class="option-copy" for="fleet">
+              Targets
+              <small>What flies around the room.</small>
+            </label>
+            <select id="fleet" name="fleet">
+              <option value="mixed" selected>Mixed armada</option>
+              <option value="scifi">UFOs &amp; sci-fi</option>
+              <option value="aviation">Planes &amp; airships</option>
+            </select>
+          </div>
+          <div class="option">
+            <label class="option-copy" for="aim">
+              Aiming
+              <small>How the twin cannons track across the room.</small>
+            </label>
+            <select id="aim" name="aim">
+              <option value="controllers" selected>Controllers (linked turret)</option>
+              <option value="head">Headset gaze</option>
+              <option value="independent">Independent twin guns</option>
+            </select>
+          </div>
+          <div class="option">
+            <label class="option-copy" for="weapon">
+              Cannons
+              <small>Fire rate, bolt speed, and sound profile.</small>
+            </label>
+            <select id="weapon" name="weapon">
+              <option value="plasma" selected>Plasma cannons</option>
+              <option value="autocannon">Twin autocannons</option>
+              <option value="laser">Laser blasters</option>
+            </select>
+          </div>
+          <div class="option">
+            <label class="option-copy" for="pace">
+              Pace
+              <small>How many craft fill the room and how quickly they zip past.</small>
+            </label>
+            <select id="pace" name="pace">
+              <option value="steady">Steady</option>
+              <option value="busy" selected>Busy</option>
+              <option value="swarm">Swarm</option>
+            </select>
+          </div>
+          <div class="option">
+            <label class="option-copy" for="round">
+              Round
+              <small>Timed rounds save your score when the clock runs out. Endless runs until you leave.</small>
+            </label>
+            <select id="round" name="round">
+              <option value="60" selected>60 seconds</option>
+              <option value="90">90 seconds</option>
+              <option value="120">120 seconds</option>
+              <option value="endless">Endless</option>
+            </select>
+          </div>
+          <div class="option">
+            <label class="option-copy" for="lasers">
+              Sight &amp; lasers
+              <small>Project the floating lock-on reticle and subtle twin aiming beams.</small>
+            </label>
+            <input id="lasers" name="lasers" type="checkbox" checked />
+          </div>
+          <div class="option">
+            <label class="option-copy" for="sound">
+              Sound effects
+              <small>Synthesised twin cannon fire, explosions, and streak chimes.</small>
+            </label>
+            <input id="sound" name="sound" type="checkbox" checked />
+          </div>
+          <div class="option">
+            <label class="option-copy" for="scan">
+              Room scan
+              <small>Keep flyers inside your scanned walls and spark missed shots on surfaces.</small>
+            </label>
+            <input id="scan" name="scan" type="checkbox" checked />
+          </div>
+          <div class="option">
+            <label class="option-copy" for="dev">
+              Dev reload
+              <small>Poll this page and reload when the files change.</small>
+            </label>
+            <input id="dev" name="dev" type="checkbox" />
+          </div>
+        </div>
+        <h2 class="controls-title">Controls</h2>
+        <ul class="controls">
+          <li class="control">
+            <b>Enter AR</b>
+            <span>Starts the passthrough session from this page with the settings above.</span>
+          </li>
+          <li class="control">
+            <b>Aim</b>
+            <span>Point your controllers (or turn your head in gaze mode) to swivel the turret and line up the sight. Thumbsticks also steer the turret.</span>
+          </li>
+          <li class="control">
+            <b>Triggers</b>
+            <span>Pull either trigger for steady alternating fire from both barrels, or hold both triggers together for rapid twin-gun bursts.</span>
+          </li>
+          <li class="control">
+            <b>A or X</b>
+            <span>Recentres the turret seat on your current position, or starts a fresh round once a timed round finishes.</span>
+          </li>
+          <li class="control">
+            <b>Console</b>
+            <span>The left cockpit screen shows score, streak, and accuracy. The right screen is a 360° room radar showing flyers around you.</span>
+          </li>
+          <li class="control">
+            <b>Practice</b>
+            <span>On a computer without immersive AR, Practice on this screen aims with the mouse (or WASD / arrows), fires with click or Space, and exits with Escape.</span>
+          </li>
+          <li class="control">
+            <b>B or Y</b>
+            <span>Ends the session and saves your score if it ranks. B is on the right controller, Y on the left.</span>
+          </li>
+          <li class="control">
+            <b>Meta</b>
+            <span>Opens the system menu on the right controller. Use it if B or Y will not close the session.</span>
+          </li>
+        </ul>
+        <h2 class="controls-title">High scores</h2>
+        <p class="note" id="score-note">Saved in this browser, one table per target fleet. The top eight stay.</p>
+        <div id="scores" class="score-modes"></div>
+        <div class="actions">
+          <button id="enter" class="launch" type="button">Enter AR</button>
+          <button id="practice" class="launch practice" type="button" hidden>Practice on this screen</button>
+        </div>
+        <p class="note" id="note">The controls above are the ones inside the headset.</p>
+      </form>
+    </main>
+    <div id="overlay">
+      <p id="status">Turret online…</p>
+      <p id="hint">Triggers fire · A/X recentre · B/Y exit</p>
+      <button id="exit" class="launch enter" type="button">Exit</button>
+    </div>
+    <script>
+      const note = document.querySelector("#note");
+      const enter = document.querySelector("#enter");
+      const practice = document.querySelector("#practice");
+
+      function unavailable() {
+        note.textContent =
+          "This browser cannot start immersive AR. Use Practice on this screen to test the turret with a mouse, or open the page in the Quest 3 browser.";
+        enter.disabled = true;
+        enter.textContent = "AR not available";
+        practice.hidden = false;
+      }
+
+      if (!navigator.xr) {
+        unavailable();
+      } else {
+        const support = navigator.xr.isSessionSupported("immersive-ar").catch(() => false);
+        const timeout = new Promise((resolve) => setTimeout(() => resolve("timeout"), 1000));
+        Promise.race([support, timeout]).then((result) => {
+          if (result === false) unavailable();
+        });
+      }
+    </script>
+    <script type="module" src="./main.js"></script>
+    <script src="../../dev-reload.js"></script>
+  </body>
+</html>

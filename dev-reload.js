@@ -3,6 +3,7 @@
     "./",
     "./main.js",
     "./logic.js",
+    "./models.js",
     "./tanks.js",
     "./terrain.js",
     "./combat.js",
